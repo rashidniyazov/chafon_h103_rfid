@@ -81,14 +81,14 @@ class _FunctionsState extends State<Functions> with SingleTickerProviderStateMix
     try {
       final config = await ChafonH103RfidService.getAllDeviceConfig();
       setState(() {
-        // plugin ETSI-də 5..33 dBm
+        // ETSI power range: 5..33 dBm
         outputPower = (config['power'] ?? 20).clamp(5, 33);
       });
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Failed to get device configuration: $e")),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text("Failed to get device configuration: $e")));
     } finally {
       if (mounted) setState(() => isLoading = false);
     }
@@ -97,12 +97,12 @@ class _FunctionsState extends State<Functions> with SingleTickerProviderStateMix
   Future<void> sendConfigToDevice() async {
     final power = _normalizePower(outputPower);
     try {
-      // Yalnız gücü yaz və FLASH-a saxla (inventory işləyirdisə özün bərpa etmirik – settings tabındayıq)
+      // Only write power and save to FLASH (if inventory is running, we don't restore it ourselves - we're in settings tab)
       final result = await ChafonH103RfidService.setOnlyOutputPower(
         power: power,
         saveToFlash: true,
         resumeInventory: false,
-        region: 2
+        region: 2,
       );
 
       if (!mounted) return;
@@ -112,14 +112,17 @@ class _FunctionsState extends State<Functions> with SingleTickerProviderStateMix
         );
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text("Parameters not written: $result"), backgroundColor: Colors.orange),
+          SnackBar(
+            content: Text("Parameters not written: $result"),
+            backgroundColor: Colors.orange,
+          ),
         );
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Error: $e"), backgroundColor: Colors.red),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text("Error: $e"), backgroundColor: Colors.red));
     }
   }
 
@@ -129,7 +132,7 @@ class _FunctionsState extends State<Functions> with SingleTickerProviderStateMix
     _tabController = TabController(length: 4, vsync: this);
     loadDeviceConfig();
 
-    // İlk callback init – təkrar init etməyək
+    // First callback init – don't init again
     ChafonH103RfidService.initCallbacks(
       onTagRead: (tag) {
         final epc = tag['epc'];
@@ -141,11 +144,7 @@ class _FunctionsState extends State<Functions> with SingleTickerProviderStateMix
             tagMap[epc]!['rssi'] = rssi;
             tagMap[epc]!['lastSeen'] = DateTime.now();
           } else {
-            tagMap[epc] = {
-              'count': 1,
-              'rssi': rssi,
-              'lastSeen': DateTime.now(),
-            };
+            tagMap[epc] = {'count': 1, 'rssi': rssi, 'lastSeen': DateTime.now()};
           }
         });
       },
@@ -157,7 +156,8 @@ class _FunctionsState extends State<Functions> with SingleTickerProviderStateMix
         if (data.trim().isEmpty) return;
 
         setState(() {
-          lastTagInfo = 'Single tag read:\nEPC: ${epc.isEmpty ? "<empty>" : epc}\nData: $data\nStatus: $status';
+          lastTagInfo =
+              'Single tag read:\nEPC: ${epc.isEmpty ? "<empty>" : epc}\nData: $data\nStatus: $status';
         });
       },
       onRadarResult: (tag) {
@@ -175,7 +175,7 @@ class _FunctionsState extends State<Functions> with SingleTickerProviderStateMix
       onFlashSaved: () {},
     );
 
-    // İstəyə görə açılışda batareya soruş
+    // Optionally request battery on startup
     ChafonH103RfidService.getBatteryLevel();
   }
 
@@ -215,14 +215,14 @@ class _FunctionsState extends State<Functions> with SingleTickerProviderStateMix
       body: isLoading
           ? const Center(child: CircularProgressIndicator())
           : TabBarView(
-        controller: _tabController,
-        children: [
-          _buildContinuousInventoryTab(),
-          _buildSingleReadTab(),
-          _buildRadarTab(),
-          _buildSettingsTab(powLabel),
-        ],
-      ),
+              controller: _tabController,
+              children: [
+                _buildContinuousInventoryTab(),
+                _buildSingleReadTab(),
+                _buildRadarTab(),
+                _buildSettingsTab(powLabel),
+              ],
+            ),
     );
   }
 
@@ -304,7 +304,7 @@ class _FunctionsState extends State<Functions> with SingleTickerProviderStateMix
             icon: const Icon(Icons.radio_button_checked),
             label: const Text("Read Single Tag"),
             onPressed: () async {
-              // Seçilən bankdan oxu
+              // Read from selected bank
               final bank = _memBankCode(selectedMemoryBank);
               await ChafonH103RfidService.readSingleTagFromBank(bank);
             },
@@ -325,7 +325,10 @@ class _FunctionsState extends State<Functions> with SingleTickerProviderStateMix
           DropdownButton<String>(
             value: selectedMemoryBank,
             items: memoryBankOptions
-                .map((bank) => DropdownMenuItem<String>(value: bank, child: Text("Memory Bank: $bank")))
+                .map(
+                  (bank) =>
+                      DropdownMenuItem<String>(value: bank, child: Text("Memory Bank: $bank")),
+                )
                 .toList(),
             onChanged: (value) {
               if (value != null) {
@@ -351,7 +354,7 @@ class _FunctionsState extends State<Functions> with SingleTickerProviderStateMix
         radarColor = Colors.grey;
         lastRadarEpc = '';
       });
-      // DİQQƏT: Burada initCallbacks ÇAĞIRMIRIQ – artıq initState-də verilib.
+      // ATTENTION: Here we DON'T call initCallbacks – it's already provided in initState.
     }
 
     Future<void> stopRadar() async {
@@ -413,7 +416,10 @@ class _FunctionsState extends State<Functions> with SingleTickerProviderStateMix
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text("📶 Output Power ($powLabel dBm)", style: const TextStyle(fontWeight: FontWeight.bold)),
+          Text(
+            "📶 Output Power ($powLabel dBm)",
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          ),
           Slider(
             value: (outputPower ?? 20).toDouble(),
             min: 5,
@@ -448,7 +454,7 @@ class _FunctionsState extends State<Functions> with SingleTickerProviderStateMix
                 Navigator.pushAndRemoveUntil(
                   context,
                   MaterialPageRoute(builder: (_) => const DeviceScanScreen()),
-                      (route) => false,
+                  (route) => false,
                 );
               }
             },
